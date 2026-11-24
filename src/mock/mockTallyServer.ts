@@ -236,7 +236,7 @@ export function startMockTallyServer(port = PORT, mode: 'native' | 'fallback_xml
 
       req.on('end', async () => {
         // 0. Licence serial number request
-        if (body.includes('ADV License Report')) {
+        if (body.includes('ADV License Report') || body.includes('ADV License Coll') || body.includes('ADVLICSERIAL')) {
           res.writeHead(200, { 'Content-Type': 'text/xml;charset=utf-8' });
           return res.end(`<ENVELOPE><ADVLICSERIAL>${mockSerialNumber ?? ''}</ADVLICSERIAL></ENVELOPE>`);
         }

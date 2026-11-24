@@ -2,11 +2,12 @@ import { TallyClient } from '../tally/client';
 import { logger } from '../utils/logger';
 
 /**
- * The only TallyPrime licence this build is allowed to run against.
- * Per-customer: change this value (and rebuild) for each customer's Tally serial number.
+ * The allowed TallyPrime licence serial numbers this build can run against.
+ * Per-customer: configured for customer Tally serial numbers.
  * (TallyPrime > F1 Help > Licence Information > "Serial Number")
  */
-export const LICENSED_TALLY_SERIAL = '741042099';
+export const LICENSED_TALLY_SERIALS: string[] = ['765248040', '741042099'];
+export const LICENSED_TALLY_SERIAL = LICENSED_TALLY_SERIALS[0];
 
 export type LicenseStatus = 'pending' | 'valid' | 'invalid' | 'unreachable';
 
@@ -21,15 +22,14 @@ export interface LicenseState {
 const LICENSE_TAG = 'ADVLICSERIAL';
 
 /**
- * Asks the running TallyPrime for its licence serial number using a tiny inline TDL report.
- * Does not need any company to be open.
+ * Asks the running TallyPrime for its licence serial number using a TDL Collection query.
  */
 export const TALLY_LICENSE_REQUEST_XML = `<ENVELOPE>
  <HEADER>
   <VERSION>1</VERSION>
   <TALLYREQUEST>Export</TALLYREQUEST>
-  <TYPE>Data</TYPE>
-  <ID>ADV License Report</ID>
+  <TYPE>Collection</TYPE>
+  <ID>ADV License Coll</ID>
  </HEADER>
  <BODY>
   <DESC>
@@ -38,22 +38,10 @@ export const TALLY_LICENSE_REQUEST_XML = `<ENVELOPE>
    </STATICVARIABLES>
    <TDL>
     <TDLMESSAGE>
-     <REPORT NAME="ADV License Report" ISMODIFY="No">
-      <FORM>ADV License Form</FORM>
-     </REPORT>
-     <FORM NAME="ADV License Form" ISMODIFY="No">
-      <PARTS>ADV License Part</PARTS>
-     </FORM>
-     <PART NAME="ADV License Part" ISMODIFY="No">
-      <LINES>ADV License Line</LINES>
-     </PART>
-     <LINE NAME="ADV License Line" ISMODIFY="No">
-      <FIELDS>ADV License Fld</FIELDS>
-     </LINE>
-     <FIELD NAME="ADV License Fld" ISMODIFY="No">
-      <SET>$$LicenseInfo:SerialNumber</SET>
-      <XMLTAG>${LICENSE_TAG}</XMLTAG>
-     </FIELD>
+     <COLLECTION NAME="ADV License Coll" ISMODIFY="No" ISFIXED="No">
+      <TYPE>Company</TYPE>
+      <COMPUTE>${LICENSE_TAG} : $$LicenseInfo:SerialNumber</COMPUTE>
+     </COLLECTION>
     </TDLMESSAGE>
    </TDL>
   </DESC>
@@ -61,25 +49,30 @@ export const TALLY_LICENSE_REQUEST_XML = `<ENVELOPE>
 </ENVELOPE>`;
 
 export function parseSerialFromResponse(xml: string): string | null {
-  const m = new RegExp(`<${LICENSE_TAG}>\\s*([^<]*?)\\s*</${LICENSE_TAG}>`, 'i').exec(xml || '');
+  const m = new RegExp(`<(?:${LICENSE_TAG}|LICSERIAL)[^>]*>\\s*([^<]*?)\\s*</(?:${LICENSE_TAG}|LICSERIAL)>`, 'i').exec(xml || '');
   const value = m ? m[1].replace(/\s+/g, '') : '';
   return value || null;
 }
 
 /**
- * One-time licence gate. The serial number is read from TallyPrime and compared to the hard-coded
- * customer serial. A successful (or failed) comparison is remembered for the life of the process,
- * so Tally is asked only once - when the application is opened. If Tally cannot be reached yet,
- * the check is simply retried the next time it is needed.
+ * One-time licence gate. The serial number is read from TallyPrime and compared to the
+ * authorized serial numbers. A successful (or failed) comparison is remembered for the life
+ * of the process, so Tally is asked only once - when the application is opened. If Tally cannot
+ * be reached yet, the check is simply retried the next time it is needed.
  */
 export class TallyLicenseGuard {
   private state: LicenseState = { status: 'pending', message: 'Licence not verified yet.' };
   private inFlight: Promise<LicenseState> | null = null;
+  private expectedSerials: string[];
 
   constructor(
     private getClient: () => TallyClient,
-    private expectedSerial: string = LICENSED_TALLY_SERIAL
-  ) {}
+    expectedSerials: string[] | string = LICENSED_TALLY_SERIALS
+  ) {
+    this.expectedSerials = Array.isArray(expectedSerials)
+      ? expectedSerials
+      : [expectedSerials];
+  }
 
   public getState(): LicenseState {
     return { ...this.state };
@@ -128,7 +121,12 @@ export class TallyLicenseGuard {
       return this.getState();
     }
 
-    if (serial === this.expectedSerial.replace(/\s+/g, '')) {
+    const normalizedDetected = serial.replace(/\s+/g, '');
+    const isMatched = this.expectedSerials.some(
+      (s) => s.replace(/\s+/g, '') === normalizedDetected
+    );
+
+    if (isMatched) {
       this.state = { status: 'valid', detectedSerial: serial, message: 'Licensed TallyPrime serial number verified.', checkedAt };
       logger.info(`[License] TallyPrime serial number ${serial} verified.`);
     } else {

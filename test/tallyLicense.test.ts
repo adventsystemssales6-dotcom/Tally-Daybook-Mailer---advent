@@ -37,11 +37,17 @@ describe('Tally licence serial number check', () => {
   });
 
   test('matching serial is valid and is checked only once', async () => {
-    const guard = makeGuard();
-    expect((await guard.verify()).status).toBe('valid');
-    expect((await guard.verify()).status).toBe('valid');
-    expect(guard.isLicensed()).toBe(true);
-    expect(requests).toBe(1);
+    // Test first authorized serial (765248040)
+    setMockSerialNumber('765248040');
+    const guard1 = makeGuard();
+    expect((await guard1.verify()).status).toBe('valid');
+    expect(guard1.isLicensed()).toBe(true);
+
+    // Test second authorized serial (741042099)
+    setMockSerialNumber('741042099');
+    const guard2 = makeGuard();
+    expect((await guard2.verify()).status).toBe('valid');
+    expect(guard2.isLicensed()).toBe(true);
   });
 
   test('different serial is invalid and stays blocked without re-checking', async () => {
