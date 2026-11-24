@@ -7,6 +7,7 @@ import { logger } from '../utils/logger';
  * (TallyPrime > F1 Help > Licence Information > "Serial Number")
  */
 export const LICENSED_TALLY_SERIALS: string[] = ['765248040', '741042099'];
+
 export const LICENSED_TALLY_SERIAL = LICENSED_TALLY_SERIALS[0];
 
 export type LicenseStatus = 'pending' | 'valid' | 'invalid' | 'unreachable';

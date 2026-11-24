@@ -57,7 +57,7 @@
     "appId": "com.advent.tallydaybookmailer",
     "productName": "Tally DayBook Mailer",
     "directories": {
-      "output": "release"
+      "output": "D:/Vison Global Final Output"
     },
     "files": [
       "dist/**/*",
